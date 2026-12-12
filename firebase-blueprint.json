@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "A bridal or salon booking enquiry submitted by a bride for Phoenix Bridal Studio Trichy.",
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "description": "Unique booking reference ID (e.g. PHOENIX-2026-A4K9).",
+          "minLength": 15,
+          "maxLength": 20,
+          "pattern": "^PHOENIX-2026-[A-Z0-9]{4}$"
+        },
+        "brideName": {
+          "type": "string",
+          "description": "Full name of the bride or client.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "description": "Bride WhatsApp contact phone number.",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[+0-9\\s\\-()]{8,20}$"
+        },
+        "eventDate": {
+          "type": "string",
+          "description": "Wedding or salon event date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^20[2-3][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Type of bridal or salon occasion.",
+          "enum": [
+            "Muhurtham",
+            "Reception",
+            "Engagement",
+            "Pre-Bridal / Salon"
+          ],
+          "maxLength": 40
+        },
+        "packageId": {
+          "type": "string",
+          "description": "Identifier of the selected bridal or salon package.",
+          "minLength": 2,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Display name of the selected bridal or salon package.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "venueType": {
+          "type": "string",
+          "description": "Whether service is In-Studio at Kattur or Outstation Venue.",
+          "enum": [
+            "In-Studio at Kattur",
+            "Outstation Venue"
+          ],
+          "maxLength": 40
+        },
+        "venueLocation": {
+          "type": "string",
+          "description": "Specific mandapam, hall, or address details.",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional preferences, saree count, or skin/hair notes.",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "description": "Booking workflow status managed by studio admin.",
+          "enum": [
+            "New",
+            "Date Locked",
+            "Completed"
+          ],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when enquiry was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when enquiry was last modified."
+        }
+      },
+      "required": [
+        "referenceId",
+        "brideName",
+        "whatsappPhone",
+        "eventDate",
+        "eventType",
+        "packageId",
+        "packageName",
+        "venueType",
+        "venueLocation",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized studio administrator record for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "StudioSettings": {
+      "title": "StudioSettings",
+      "description": "Publicly readable studio WhatsApp contact configuration managed exclusively by verified Studio Admins.",
+      "type": "object",
+      "properties": {
+        "whatsappDisplay": {
+          "type": "string",
+          "description": "Formatted WhatsApp number displayed on the studio website.",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^[+0-9\\s\\-()]{8,24}$"
+        },
+        "whatsappDigits": {
+          "type": "string",
+          "description": "International digits-only WhatsApp number for wa.me links (e.g. 919843424144).",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "defaultGreeting": {
+          "type": "string",
+          "description": "Default pre-filled greeting message for bride WhatsApp chats.",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest studio WhatsApp update."
+        }
+      },
+      "required": ["whatsappDisplay", "whatsappDigits", "defaultGreeting", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Bridal and salon booking enquiries. Publicly writable on create with strict schema validation and status='New'; strictly readable, listable, updatable, and deletable by verified Studio Admins only."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Studio administrator RBAC directory. Readable by self/admin, writable by verified admins only."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StudioSettings" },
+      "description": "Public studio contact settings document (/settings/studio) storing the linked WhatsApp number; writable only by verified Studio Admins."
+    }
+  }
+}

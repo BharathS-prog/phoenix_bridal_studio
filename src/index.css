@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #FBF7F2;
+    color: #2A1520;
+  }
+
+  h1, h2, h3, h4, .font-editorial {
+    font-family: var(--font-serif);
+  }
+}
+
+@keyframes gold-shimmer-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.gold-shimmer-frame {
+  background: linear-gradient(
+    125deg,
+    #C8A97E 0%,
+    #FFF5D6 24%,
+    #D4AF37 48%,
+    #3B0D24 72%,
+    #C8A97E 100%
+  );
+  background-size: 280% 280%;
+  animation: gold-shimmer-flow 7s ease-in-out infinite;
+  box-shadow: 0 0 25px rgba(212, 175, 55, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gold-shimmer-frame {
+    animation: none;
+    background-position: 35% 50%;
+  }
+}

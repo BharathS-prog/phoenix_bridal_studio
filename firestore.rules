@@ -1,0 +1,236 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'vells0659@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Synchronized verbatim with firebase-blueprint.json)
+    // =========================================================================
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'referenceId',
+          'brideName',
+          'whatsappPhone',
+          'eventDate',
+          'eventType',
+          'packageId',
+          'packageName',
+          'venueType',
+          'venueLocation',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceId',
+          'brideName',
+          'whatsappPhone',
+          'eventDate',
+          'eventType',
+          'packageId',
+          'packageName',
+          'venueType',
+          'venueLocation',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.referenceId is string &&
+        data.referenceId.size() >= 15 &&
+        data.referenceId.size() <= 20 &&
+        data.referenceId.matches('^PHOENIX-2026-[A-Z0-9]{4}$') &&
+        data.brideName is string &&
+        data.brideName.size() >= 2 &&
+        data.brideName.size() <= 100 &&
+        data.whatsappPhone is string &&
+        data.whatsappPhone.size() >= 8 &&
+        data.whatsappPhone.size() <= 20 &&
+        data.whatsappPhone.matches('^[+0-9\\s\\-()]{8,20}$') &&
+        data.eventDate is string &&
+        data.eventDate.size() == 10 &&
+        data.eventDate.matches('^20[2-3][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
+        data.eventType is string &&
+        data.eventType.size() <= 40 &&
+        data.eventType in ['Muhurtham', 'Reception', 'Engagement', 'Pre-Bridal / Salon'] &&
+        data.packageId is string &&
+        data.packageId.size() >= 2 &&
+        data.packageId.size() <= 60 &&
+        data.packageId.matches('^[a-z0-9\\-]+$') &&
+        data.packageName is string &&
+        data.packageName.size() >= 2 &&
+        data.packageName.size() <= 120 &&
+        data.venueType is string &&
+        data.venueType.size() <= 40 &&
+        data.venueType in ['In-Studio at Kattur', 'Outstation Venue'] &&
+        data.venueLocation is string &&
+        data.venueLocation.size() <= 200 &&
+        data.notes is string &&
+        data.notes.size() <= 1000 &&
+        data.status is string &&
+        data.status.size() <= 20 &&
+        data.status in ['New', 'Date Locked', 'Completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 150 &&
+        data.role is string &&
+        data.role.size() <= 20 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudioSettings(data) {
+      return data.keys().hasAll(['whatsappDisplay', 'whatsappDigits', 'defaultGreeting', 'updatedAt']) &&
+        data.keys().hasOnly(['whatsappDisplay', 'whatsappDigits', 'defaultGreeting', 'updatedAt']) &&
+        data.whatsappDisplay is string &&
+        data.whatsappDisplay.size() >= 8 &&
+        data.whatsappDisplay.size() <= 24 &&
+        data.whatsappDisplay.matches('^[+0-9\\s\\-()]{8,24}$') &&
+        data.whatsappDigits is string &&
+        data.whatsappDigits.size() >= 10 &&
+        data.whatsappDigits.size() <= 15 &&
+        data.whatsappDigits.matches('^[0-9]{10,15}$') &&
+        data.defaultGreeting is string &&
+        data.defaultGreeting.size() >= 5 &&
+        data.defaultGreeting.size() <= 300 &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: /enquiries/{enquiryId}
+    // PII-Protected bridal enquiries: public validated create, admin-only read/manage
+    // =========================================================================
+    match /enquiries/{enquiryId} {
+      // PII Isolation: Only verified Studio Admins may read or list enquiries
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin() && resource.data.status in ['New', 'Date Locked', 'Completed'];
+
+      // Public validated bridal enquiry creation (strictly locked to status == 'New')
+      allow create: if isValidId(enquiryId) &&
+        isValidEnquiry(incoming()) &&
+        incoming().referenceId == enquiryId &&
+        incoming().status == 'New' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Action-Based Update: Validation blueprint wraps entire update logic
+      allow update: if isValidEnquiry(incoming()) &&
+        isSignedIn() &&
+        isValidId(enquiryId) &&
+        isAdmin() &&
+        incoming().referenceId == existing().referenceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'Completed' || isAdmin()) &&
+        (
+          // Action 1: Status Update
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          // Action 2: Admin Booking Details & Notes Adjustment
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'eventDate', 'venueLocation', 'notes', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /admins/{adminId}
+    // RBAC directory for verified studio administrators
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin() && resource.data.role == 'admin';
+
+      allow create: if isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidAdminUser(incoming()) &&
+        isSignedIn() &&
+        isValidId(adminId) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /settings/{settingId}
+    // Public studio WhatsApp contact info (/settings/studio), admin-only writes
+    // =========================================================================
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'studio';
+      allow list: if false;
+
+      allow create: if isValidId(settingId) &&
+        settingId == 'studio' &&
+        isValidStudioSettings(incoming()) &&
+        isAdmin() &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidStudioSettings(incoming()) &&
+        isSignedIn() &&
+        isValidId(settingId) &&
+        settingId == 'studio' &&
+        isAdmin() &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappDisplay',
+          'whatsappDigits',
+          'defaultGreeting',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
